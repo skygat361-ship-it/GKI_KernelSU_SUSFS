@@ -215,6 +215,42 @@ runs:
         sublevel: ${{ inputs.sublevel }}
         os_patch_level: ${{ inputs.os_patch_level }}
 
+    - name: Define SUSFS ratelimited log fallbacks
+      # c1d1da42's kernel_patches/fs/susfs.c declares SUSFS_LOGI_RL /
+      # SUSFS_LOGE_RL only inside CONFIG_KSU_SUSFS_ENABLE_LOG, yet the
+      # ratelimited call sites (susfs_add_sus_avd_allowed_by_type) are
+      # unconditional. The quiet-logging step sets ENABLE_LOG=n for stealth,
+      # which turns the missing macros into -Werror=implicit-function-declaration.
+      # Blank fallbacks keep logging off and the build alive.
+      if: inputs.enabled == 'true' && inputs.root_flavor == 'sukisu-ultra'
+      shell: bash
+      run: |
+        set -euo pipefail
+        F="${{ github.workspace }}/kernel/common/fs/susfs.c"
+        if [ ! -f "$F" ]; then
+          echo "common/fs/susfs.c not present; skipping"
+          exit 0
+        fi
+        python3 - "$F" <<'PY'
+        import sys
+        path = sys.argv[1]
+        src = open(path).read()
+        old = "#define SUSFS_LOGI(fmt, ...)\n#define SUSFS_LOGE(fmt, ...)\n#endif"
+        new = ("#define SUSFS_LOGI(fmt, ...)\n"
+               "#define SUSFS_LOGE(fmt, ...)\n"
+               "#define SUSFS_LOGI_RL(fmt, ...)\n"
+               "#define SUSFS_LOGE_RL(fmt, ...)\n"
+               "#endif")
+        if "#define SUSFS_LOGI_RL(fmt, ...)\n#define SUSFS_LOGE_RL(fmt, ...)\n#endif" in src:
+            print("fallbacks already present")
+        elif old in src:
+            open(path, "w").write(src.replace(old, new, 1))
+            print("injected SUSFS_LOGI_RL/SUSFS_LOGE_RL fallbacks")
+        else:
+            sys.exit("anchor not found in fs/susfs.c")
+        PY
+        grep -n '#define SUSFS_LOGI_RL\|#define SUSFS_LOGE_RL' "$F"
+
     # (susfs-revert-patches removed 2026-10-27: its only live step rewrote
     # `goto show_pad;`, a line SUSFS stopped emitting in ef16cbc (2026-05-10);
     # the gated sources no longer contain it either, so the step was a no-op.)
