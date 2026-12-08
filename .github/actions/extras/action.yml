@@ -1,0 +1,28 @@
+name: 'Agnes Extras'
+description: 'Extra kernel configs harvested from Numbersf/Action-Build that the Wild feature set leaves out'
+
+# Source: https://github.com/Numbersf/Action-Build (branch SukiSU-Nova)
+# Only configs that exist in android13-5.15 Kconfig are listed; overlays that
+# Wild already sets (ipset, xt_set, qdiscs, TTL/HL targets, wireguard) are
+# intentionally absent so this action stays additive and idempotent.
+
+runs:
+  using: "composite"
+  steps:
+    - name: Enable Extra TCP / Firewall Configs
+      uses: ./.github/actions/set-kernel-config
+      with:
+        config_list: |
+          CONFIG_TCP_ECN=y
+          CONFIG_IP_NF_TARGET_ECN=y
+          CONFIG_IP_NF_MANGLE=y
+          CONFIG_IP6_NF_MANGLE=y
+          CONFIG_NETFILTER_XT_MATCH_HL=y
+          CONFIG_IP_NF_MATCH_TTL=y
+
+    - name: Enable Extra zram Configs
+      uses: ./.github/actions/set-kernel-config
+      with:
+        config_list: |
+          CONFIG_ZRAM_WRITEBACK=y
+          CONFIG_ZRAM_MULTI_COMP=y

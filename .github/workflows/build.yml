@@ -369,6 +369,9 @@ jobs:
           sublevel: ${{ steps.extract.outputs.sublevel }}
           variant: ${{ inputs.variant }}
 
+      - name: Apply Agnes Extras
+        uses: ./.github/actions/extras
+
       - name: Enable BPF Stack (BTF + eBPF + FUSE-BPF)
         if: contains(inputs.feature_set, 'BPF')
         uses: ./.github/actions/btf
