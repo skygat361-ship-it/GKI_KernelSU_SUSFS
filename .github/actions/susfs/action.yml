@@ -234,20 +234,26 @@ runs:
         python3 - "$F" <<'PY'
         import sys
         path = sys.argv[1]
-        src = open(path).read()
-        old = "#define SUSFS_LOGI(fmt, ...)\n#define SUSFS_LOGE(fmt, ...)\n#endif"
-        new = ("#define SUSFS_LOGI(fmt, ...)\n"
-               "#define SUSFS_LOGE(fmt, ...)\n"
-               "#define SUSFS_LOGI_RL(fmt, ...)\n"
-               "#define SUSFS_LOGE_RL(fmt, ...)\n"
-               "#endif")
-        if "#define SUSFS_LOGI_RL(fmt, ...)\n#define SUSFS_LOGE_RL(fmt, ...)\n#endif" in src:
+        lines = open(path).read().split("\n")
+        if any("fallback: logging disabled" in line for line in lines):
             print("fallbacks already present")
-        elif old in src:
-            open(path, "w").write(src.replace(old, new, 1))
-            print("injected SUSFS_LOGI_RL/SUSFS_LOGE_RL fallbacks")
-        else:
-            sys.exit("anchor not found in fs/susfs.c")
+            sys.exit(0)
+        out = []
+        patched = False
+        for i, line in enumerate(lines):
+            out.append(line)
+            if (not patched
+                    and i > 0 and i + 1 < len(lines)
+                    and line.strip() == "#define SUSFS_LOGE(fmt, ...)"
+                    and lines[i - 1].strip() == "#define SUSFS_LOGI(fmt, ...)"
+                    and lines[i + 1].strip() == "#endif"):
+                out.append("#define SUSFS_LOGI_RL(fmt, ...)  /* fallback: logging disabled */")
+                out.append("#define SUSFS_LOGE_RL(fmt, ...)  /* fallback: logging disabled */")
+                patched = True
+        if not patched:
+            sys.exit("fallback anchor not found in fs/susfs.c")
+        open(path, "w").write("\n".join(out))
+        print("injected SUSFS_LOGI_RL/SUSFS_LOGE_RL fallbacks")
         PY
         grep -n '#define SUSFS_LOGI_RL\|#define SUSFS_LOGE_RL' "$F"
 
